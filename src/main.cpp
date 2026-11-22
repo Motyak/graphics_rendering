@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <csignal>
 
+#include <testt.h>
+#include <testt2.h>
+
 #ifdef _WIN32
     #define POPEN _popen
     #define PCLOSE _pclose

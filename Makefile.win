@@ -5,11 +5,10 @@ endef
 SHELL := /bin/bash
 RM := rm -rf
 CXX := cl.exe
-# CXXFLAGS := --std=c++23 -Wall -Wextra -O0 -ggdb3 -I include
 CXXFLAGS := -std:c++23 -Zc:__cplusplus -W4 -Od -Zi -FS -Iinclude -EHsc -utf-8 -nologo
 LDFLAGS := -debug -nologo
-# DEPFLAGS = -MMD -MP -MF .deps/$*.d
-DEPFLAGS = -sourceDependencies .deps/$*.json
+DEPFLAGS = -sourceDependencies $(DEPPATH)
+DEPPATH = .deps/$*.json
 
 ###########################################################
 
@@ -38,8 +37,9 @@ mrproper:
 
 $(OBJS): obj/%.obj: src/%.cpp
 	$(CXX) -Fo:$@ -Fd:$(@D)/ -c $< $(CXXFLAGS) $(DEPFLAGS)
-#	@perl -ne 'if (/"([^"]+\.h(?:pp)?)"/i) { $$p = $$1; $$p =~ s/\\\\/\//g; $$p =~ s/^([A-Za-z]):/\/\L$$1/; print "$@: $$p\n$$p:\n" unless $$p =~ /Program Files|Windows Kits/i; }' .deps/$*.json > .deps/$*.d
-#	@jq -r '"$@: " + (.Data.Includes | map(gsub("\\\\"; "/")) | join(" \\\n  ")) + "\n" + (.Data.Includes | map(gsub("\\\\"; "/") + ":") | join("\n"))' .deps/$*.json > .deps/$*.d
+ifneq "" "$(DEPFLAGS)"
+	@msvc_json_to_dep "$@" "$(DEPPATH)" "$(DEPPATH:.json=.d)"
+endif
 
 bin/main.exe: obj/main.obj
 	$(CXX) -Fe:$@ $< -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
