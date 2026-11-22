@@ -1,4 +1,4 @@
-
-c.exe
-c.obj
+.deps
+obj
+bin
 output.mp4
