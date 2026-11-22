@@ -1,0 +1,23 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "(msvc) main",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/bin/main.exe",
+            "args": [],
+            "stopAtEntry": false,
+            "cwd": "${workspaceFolder}",
+
+            // in case we open project from vscode directly, instead of `code .` from terminal
+            "environment": [
+                { "name": "PATH", "value": "C:\\msys64\\ucrt64\\bin;C:\\msys64\\usr\\bin;${env:PATH}" },
+            ],
+
+            "console": "integratedTerminal",
+            // "console": "externalTerminal",
+            // "console": "internalConsole",
+        }
+    ]
+}
