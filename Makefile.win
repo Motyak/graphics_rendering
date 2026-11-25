@@ -15,6 +15,7 @@ DEPPATH = .deps/$*.json
 
 SRCS := \
 main \
+main_ffmpeg \
 
 OBJS := $(SRCS:%=obj/%.obj)
 DEPS := $(SRCS:%=.deps/%.d)
@@ -43,6 +44,9 @@ endif
 .SECONDEXPANSION:
 bin/main.exe: obj/main.obj $$(libs)
 	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
+
+bin/main_ffmpeg.exe: obj/main_ffmpeg.obj
+	$(CXX) -Fe:$@ $< -link -ilk:$(<D)/$(@F:.exe=.ilk) -debug -nologo
 
 -include $(DEPS)
 
