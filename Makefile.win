@@ -5,8 +5,9 @@ endef
 SHELL := /bin/bash
 RM := rm -rf
 CXX := cl.exe
-CXXFLAGS := -std:c++23 -Zc:__cplusplus -W4 -Od -Zi -FS -Iinclude -EHsc -utf-8 -nologo
-LDFLAGS := -debug -nologo
+CXXFLAGS = -std:c++23 -Zc:__cplusplus -W4 -Od -Zi -FS -Iinclude $(addprefix -I,$(lib_include_dirs)) -EHsc -utf-8 -nologo
+LDFLAGS := -debug -LTCG -nologo
+LDLIBS := opengl32.lib gdi32.lib user32.lib shell32.lib
 DEPFLAGS = -sourceDependencies $(DEPPATH)
 DEPPATH = .deps/$*.json
 
@@ -21,9 +22,7 @@ DEPS := $(SRCS:%=.deps/%.d)
 
 ###########################################################
 
-all: main
-
-main: $(OBJS)
+all: bin/main.exe
 
 clean:
 	$(RM) obj/* .deps/*
@@ -37,14 +36,25 @@ mrproper:
 
 $(OBJS): obj/%.obj: src/%.cpp
 	$(CXX) -Fo:$@ -Fd:$(@D)/ -c $< $(CXXFLAGS) $(DEPFLAGS)
-ifneq "" "$(DEPFLAGS)"
-	@msvc_json_to_dep "$@" "$(DEPPATH)" "$(DEPPATH:.json=.d)"
+ifneq (,$(DEPFLAGS))
+	@msvc_json_to_dep $@ $(DEPPATH) $(DEPPATH:.json=.d)
 endif
 
-bin/main.exe: obj/main.obj
-	$(CXX) -Fe:$@ $< -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
+.SECONDEXPANSION:
+bin/main.exe: obj/main.obj $$(libs)
+	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
 
 -include $(DEPS)
+
+############################################################
+# libs
+############################################################
+
+## build lib glfw3 ##
+libs += lib/glfw3/dist/glfw3.lib
+lib_include_dirs += lib/glfw3/include
+lib/glfw3/dist/glfw3.lib:
+	$(MAKE) -C lib/glfw3 -f Makefile.win
 
 ###########################################################
 

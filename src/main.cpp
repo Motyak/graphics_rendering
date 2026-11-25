@@ -1,67 +1,41 @@
-#include <cstdio>
-#include <cstdint>
-#include <vector>
-#include <cmath>
-#include <algorithm>
-#include <csignal>
-
-#include <testt.h>
-#include <testt2.h>
-
-#ifdef _WIN32
-    #define POPEN _popen
-    #define PCLOSE _pclose
-    #define PIPE_WRITE_MODE "wb"
-#else
-    #define POPEN popen
-    #define PCLOSE pclose
-    #define PIPE_WRITE_MODE "w"
-#endif
-
-const int WIDTH = 1920;
-const int HEIGHT = 1080;
-const int FPS = 60;
-const int TOTAL_FRAMES = FPS * 10;
+#include <GLFW/glfw3.h>
+#include <iostream>
 
 int main() {
-    #ifndef _WIN32
-    // Évite le crash silencieux SIGPIPE sous Linux/macOS si ffmpeg ferme le pipe
-    std::signal(SIGPIPE, SIG_IGN);
-    #endif
-
-    FILE* ffmpeg = POPEN(
-        "ffmpeg -y -f rawvideo -vcodec rawvideo -pix_fmt rgba "
-        "-s 1920x1080 -r 60 -i - -c:v libx264 -pix_fmt yuv420p -preset fast output.mp4",
-        PIPE_WRITE_MODE
-    );
-
-    if (!ffmpeg) {
-        std::perror("Erreur : impossible de lancer ffmpeg");
-        return 1;
+    // 1. Initialisation de GLFW
+    if (!glfwInit()) {
+        std::cerr << "Erreur : impossible d'initialiser GLFW\n";
+        return -1;
     }
 
-    std::vector<uint32_t> frame(WIDTH * HEIGHT);
-
-    for (int f = 0; f < TOTAL_FRAMES; ++f) {
-        float time = (float)f / FPS;
-        std::fill(frame.begin(), frame.end(), 0xFF140A05);
-
-        for (int s = 0; s < 500; ++s) {
-            int x = (s * 7919) % WIDTH;
-            int y = (s * 6271) % HEIGHT;
-            float blink = 0.5f + 0.5f * std::sin(time * 4.0f + s);
-            uint8_t b = (uint8_t)(blink * 255);
-            frame[y * WIDTH + x] = (0xFF << 24) | (b << 16) | (b << 8) | b;
-        }
-
-        size_t written = std::fwrite(frame.data(), sizeof(uint32_t), WIDTH * HEIGHT, ffmpeg);
-        if (written < (size_t)(WIDTH * HEIGHT)) {
-            std::fprintf(stderr, "FFmpeg a interrompu l'ecriture a la frame %d\n", f);
-            break;
-        }
+    // 2. Création de la fenêtre et du contexte OpenGL
+    GLFWwindow* window = glfwCreateWindow(800, 600, "Test GLFW 3.5.1 + MSVC", nullptr, nullptr);
+    if (!window) {
+        std::cerr << "Erreur : impossible de créer la fenêtre GLFW\n";
+        glfwTerminate();
+        return -1;
     }
 
-    PCLOSE(ffmpeg);
+    // 3. Activation du contexte OpenGL courant
+    glfwMakeContextCurrent(window);
+
+    // Affiche la version OpenGL détectée (preuve que wgl + opengl32 fonctionnent)
+    std::cout << "GLFW initialise avec succes !\n";
+    std::cout << "OpenGL Version : " << glGetString(GL_VERSION) << "\n";
+
+    // 4. Boucle principale
+    while (!glfwWindowShouldClose(window)) {
+        // Couleur de fond (bleu-gris)
+        glClearColor(0.15f, 0.25f, 0.35f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        // Échange les buffers et traite les événements clavier/souris
+        glfwSwapBuffers(window);
+        glfwPollEvents();
+    }
+
+    // 5. Nettoyage
+    glfwDestroyWindow(window);
+    glfwTerminate();
     return 0;
 }
-
