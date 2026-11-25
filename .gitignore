@@ -2,3 +2,6 @@
 obj
 bin
 output.mp4
+
+lib/*/obj
+lib/*/dist
