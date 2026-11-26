@@ -6,7 +6,7 @@ SHELL := /bin/bash
 RM := rm -rf
 CXX := cl.exe
 CXXFLAGS = -std:c++23 -Zc:__cplusplus -W4 -Od -Zi -FS -Iinclude $(addprefix -I,$(lib_include_dirs)) -EHsc -utf-8 -nologo
-LDFLAGS := -debug -LTCG -nologo
+LDFLAGS := -debug -nologo
 LDLIBS := opengl32.lib gdi32.lib user32.lib shell32.lib
 DEPFLAGS = -sourceDependencies $(DEPPATH)
 DEPPATH = .deps/$*.json
@@ -16,6 +16,7 @@ DEPPATH = .deps/$*.json
 SRCS := \
 main \
 main_ffmpeg \
+main_glfw \
 
 OBJS := $(SRCS:%=obj/%.obj)
 DEPS := $(SRCS:%=.deps/%.d)
@@ -26,7 +27,7 @@ DEPS := $(SRCS:%=.deps/%.d)
 all: bin/main.exe
 
 clean:
-	$(RM) obj/* .deps/*
+	$(RM) obj/* .deps/* bin/*.pdb
 
 mrproper:
 	$(RM) obj .deps bin
@@ -48,6 +49,9 @@ bin/main.exe: obj/main.obj $$(libs)
 bin/main_ffmpeg.exe: obj/main_ffmpeg.obj
 	$(CXX) -Fe:$@ $< -link -ilk:$(<D)/$(@F:.exe=.ilk) -debug -nologo
 
+bin/main_glfw.exe: obj/main_glfw.obj $$(libs)
+	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
+
 -include $(DEPS)
 
 ############################################################
@@ -59,6 +63,12 @@ libs += lib/glfw3/dist/glfw3.lib
 lib_include_dirs += lib/glfw3/include
 lib/glfw3/dist/glfw3.lib:
 	$(MAKE) -C lib/glfw3 -f Makefile.win
+
+## build lib glad ##
+libs += lib/glad/obj/glad.obj
+lib_include_dirs += lib/glad/include
+lib/glad/obj/glad.obj:
+	$(MAKE) -C lib/glad -f Makefile.win
 
 ###########################################################
 

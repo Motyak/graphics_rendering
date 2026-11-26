@@ -6,33 +6,33 @@ SHELL := /bin/bash
 RM := rm -rf
 CC := cl.exe
 AR := lib.exe
-CFLAGS := -O2 -Oi -Ot -GL -Isrc -Iinclude -utf-8 -nologo -D_GLFW_WIN32
-ARFLAGS := -LTCG -nologo
+CFLAGS := -O2 -Oi -Ot -Isrc -Iinclude -utf-8 -nologo -D_GLFW_WIN32
+ARFLAGS := -nologo
 
 ###########################################################
 
 SRCS := \
-	context \
-	init \
-	input \
-	monitor \
-	platform \
-	vulkan \
-	window \
-	egl_context \
-	osmesa_context \
-	null_init \
-	null_monitor \
-	null_window \
-	null_joystick \
-	win32_init \
-	win32_joystick \
-	win32_module \
-	win32_monitor \
-	win32_time \
-	win32_thread \
-	win32_window \
-	wgl_context \
+context \
+init \
+input \
+monitor \
+platform \
+vulkan \
+window \
+egl_context \
+osmesa_context \
+null_init \
+null_monitor \
+null_window \
+null_joystick \
+win32_init \
+win32_joystick \
+win32_module \
+win32_monitor \
+win32_time \
+win32_thread \
+win32_window \
+wgl_context \
 
 OBJS := $(SRCS:%=obj/%.obj)
 
