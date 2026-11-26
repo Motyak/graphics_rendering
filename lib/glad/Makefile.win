@@ -1,0 +1,41 @@
+define shell_onrun
+$(if $(filter .DEFAULT,$(MAKECMDGOALS)),,$(shell $(1)))
+endef
+
+SHELL := /bin/bash
+RM := rm -rf
+CC := cl.exe
+CFLAGS := -O2 -Oi -Ot -Iinclude -utf-8 -nologo
+
+###########################################################
+
+SRCS := \
+	glad \
+
+OBJS := $(SRCS:%=obj/%.obj)
+
+###########################################################
+
+all: obj/glad.obj
+
+clean:
+	$(RM) obj/*
+
+mrproper:
+	$(RM) obj
+
+.PHONY: all clean mrproper
+
+###########################################################
+
+$(OBJS): obj/%.obj: src/%.c
+	$(CC) -Fo:$@ -c $< $(CFLAGS)
+
+###########################################################
+
+# will create all necessary directories after the Makefile is parsed
+${call shell_onrun, mkdir -p obj}
+
+# shall not rely on these
+# .DELETE_ON_ERROR:
+.SUFFIXES:
