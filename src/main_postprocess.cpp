@@ -13,7 +13,6 @@ static const int INIT_WIN_H = 900;
 
 // --- SHADERS GLSL EMBARQUES ---
 
-// Vertex Shader : génère un triangle géant couvrant tout l'écran sans aucun VBO
 static const char* VERTEX_SHADER_SRC = R"(
 #version 330 core
 out vec2 v_uv;
@@ -24,24 +23,21 @@ void main() {
 }
 )";
 
-// Fragment Shader : Carré central + Bordures Ambilight + Filtre CRT toggleable
 static const char* FRAGMENT_SHADER_SRC = R"(
 #version 330 core
 in vec2 v_uv;
 out vec4 FragColor;
 
 uniform sampler2D u_tex;
-uniform vec2 u_win_res;   // Résolution de la fenêtre (ex: 1920x1080)
-uniform vec2 u_buf_res;   // Résolution du backbuffer (256x256)
+uniform vec2 u_win_res;
+uniform vec2 u_buf_res;
 uniform int u_crt_enabled;
 
-// Lecture d'un pixel net (Nearest Neighbor manuel pour pouvoir mixer flou et net sur la même texture)
 vec3 sample_nearest(vec2 uv) {
     vec2 texel = (floor(uv * u_buf_res) + 0.5) / u_buf_res;
     return texture(u_tex, texel).rgb;
 }
 
-// Flou rapide 9-taps pour les bordures Ambilight
 vec3 sample_ambilight(vec2 uv) {
     vec3 sum = vec3(0.0);
     vec2 offset = vec2(0.035);
@@ -50,10 +46,9 @@ vec3 sample_ambilight(vec2 uv) {
             sum += texture(u_tex, clamp(uv + vec2(x, y) * offset, 0.02, 0.98)).rgb;
         }
     }
-    return (sum / 9.0) * 0.35; // Assombri à 35% pour faire ressortir le centre
+    return (sum / 9.0) * 0.35;
 }
 
-// Courbure du tube cathodique
 vec2 curve_crt(vec2 uv) {
     uv = uv * 2.0 - 1.0;
     vec2 offset = abs(uv.yx) / vec2(6.5, 6.5);
@@ -62,46 +57,38 @@ vec2 curve_crt(vec2 uv) {
 }
 
 void main() {
-    // Calcul des coordonnées locales du carré centré basé sur la hauteur
     float aspect = u_win_res.x / u_win_res.y;
-    vec2 square_uv = vec2((v_uv.x - 0.5) * aspect + 0.5, 1.0 - v_uv.y); // Inversion Y (0,0 en haut à gauche)
+    vec2 square_uv = vec2((v_uv.x - 0.5) * aspect + 0.5, 1.0 - v_uv.y);
 
-    // Si on est dans les bandes latérales (fenêtre plus large que carrée) -> Ambilight
     if (square_uv.x < 0.0 || square_uv.x > 1.0) {
         vec2 bg_uv = vec2(v_uv.x, 1.0 - v_uv.y);
         FragColor = vec4(sample_ambilight(bg_uv), 1.0);
         return;
     }
 
-    // Mode 0 : Pixel Art pur (Nearest Neighbor exact)
     if (u_crt_enabled == 0) {
         FragColor = vec4(sample_nearest(square_uv), 1.0);
         return;
     }
 
-    // Mode 1 : Post-processing TV CRT
     vec2 crt_uv = curve_crt(square_uv);
     if (crt_uv.x < 0.0 || crt_uv.x > 1.0 || crt_uv.y < 0.0 || crt_uv.y > 1.0) {
-        FragColor = vec4(0.02, 0.02, 0.02, 1.0); // Cadre plastique de la TV
+        FragColor = vec4(0.02, 0.02, 0.02, 1.0);
         return;
     }
 
-    // Aberration chromatique légère + léger adoucissement horizontal du faisceau
     float shift = 0.0018;
     float r = mix(sample_nearest(crt_uv + vec2(shift, 0.0)).r, texture(u_tex, crt_uv + vec2(shift, 0.0)).r, 0.35);
     float g = mix(sample_nearest(crt_uv).g, texture(u_tex, crt_uv).g, 0.35);
     float b = mix(sample_nearest(crt_uv - vec2(shift, 0.0)).b, texture(u_tex, crt_uv - vec2(shift, 0.0)).b, 0.35);
     vec3 col = vec3(r, g, b);
 
-    // Scanlines alignées sur la résolution native du backbuffer (256 lignes)
     float scanline = 0.82 + 0.18 * sin(crt_uv.y * u_buf_res.y * 3.14159265 * 2.0);
     col *= scanline;
 
-    // Grille de phosphores RVB sur l'écran physique
     float mask = 0.90 + 0.10 * sin(gl_FragCoord.x * 3.14159265);
     col *= mask;
 
-    // Vignette dans les coins du tube
     vec2 vig = crt_uv * (1.0 - crt_uv.yx);
     col *= pow(vig.x * vig.y * 16.0, 0.15);
 
@@ -180,11 +167,13 @@ int main(void) {
 #endif
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-    GLFWwindow* window = glfwCreateWindow(INIT_WIN_W, INIT_WIN_H, "CPU Backbuffer + GPU PostFX [Touche C: CRT]", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(INIT_WIN_W, INIT_WIN_H, "Backbuffer Engine", NULL, NULL);
     if (!window) { glfwTerminate(); return 1; }
 
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
+
+    int vsync_enabled = 1;
+    glfwSwapInterval(vsync_enabled);
 
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         glfwDestroyWindow(window);
@@ -195,7 +184,6 @@ int main(void) {
     uint32_t* backbuffer = (uint32_t*)malloc((size_t)(BUFFER_W * BUFFER_H) * sizeof(uint32_t));
     if (!backbuffer) return 1;
 
-    // Texture en GL_LINEAR pour permettre au shader de calculer le flou Ambilight ET le Nearest Neighbor
     GLuint tex = 0;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
@@ -205,7 +193,6 @@ int main(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, BUFFER_W, BUFFER_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 
-    // VAO vide obligatoire en OpenGL 3.3 Core pour glDrawArrays sans buffer
     GLuint dummy_vao = 0;
     glGenVertexArrays(1, &dummy_vao);
     glBindVertexArray(dummy_vao);
@@ -220,22 +207,41 @@ int main(void) {
     glUniform2f(loc_buf_res, (float)BUFFER_W, (float)BUFFER_H);
 
     int crt_enabled = 1;
-    int c_key_was_pressed = 0;
+    int c_was_pressed = 0;
+    int v_was_pressed = 0;
+
+    // Variables pour le compteur de FPS et de performance
+    double last_fps_time = glfwGetTime();
+    int frame_count = 0;
+    double cpu_time_accum = 0.0;
+    char title_buf[160];
 
     while (!glfwWindowShouldClose(window)) {
+        double now = glfwGetTime();
+
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
             glfwSetWindowShouldClose(window, GLFW_TRUE);
         }
 
-        // Bascule du filtre CRT avec la touche C
+        // Touche C : Active/désactive le filtre CRT
         int c_pressed = (glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS);
-        if (c_pressed && !c_key_was_pressed) {
+        if (c_pressed && !c_was_pressed) {
             crt_enabled = !crt_enabled;
         }
-        c_key_was_pressed = c_pressed;
+        c_was_pressed = c_pressed;
 
-        float t = (float)glfwGetTime();
-        render_backbuffer(backbuffer, BUFFER_W, BUFFER_H, t);
+        // Touche V : Active/désactive la V-Sync (pour tester la vitesse maximale)
+        int v_pressed = (glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS);
+        if (v_pressed && !v_was_pressed) {
+            vsync_enabled = !vsync_enabled;
+            glfwSwapInterval(vsync_enabled);
+        }
+        v_was_pressed = v_pressed;
+
+        // Mesure précise du temps de calcul CPU pur
+        double t_cpu_start = glfwGetTime();
+        render_backbuffer(backbuffer, BUFFER_W, BUFFER_H, (float)now);
+        cpu_time_accum += (glfwGetTime() - t_cpu_start);
 
         glBindTexture(GL_TEXTURE_2D, tex);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, BUFFER_W, BUFFER_H, GL_RGBA, GL_UNSIGNED_BYTE, backbuffer);
@@ -248,11 +254,30 @@ int main(void) {
         glUniform2f(loc_win_res, (float)win_w, (float)win_h);
         glUniform1i(loc_crt, crt_enabled);
 
-        // Dessine le triangle plein écran (3 sommets générés par le Vertex Shader)
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
         glfwSwapBuffers(window);
         glfwPollEvents();
+
+        // Mise à jour du titre toutes les 0.25 secondes
+        frame_count++;
+        double elapsed = now - last_fps_time;
+        if (elapsed >= 0.25) {
+            double fps = (double)frame_count / elapsed;
+            double avg_frame_ms = (elapsed / (double)frame_count) * 1000.0;
+            double avg_cpu_ms = (cpu_time_accum / (double)frame_count) * 1000.0;
+
+            snprintf(title_buf, sizeof(title_buf),
+                     "FPS: %.0f (%.2f ms) | CPU Render: %.3f ms | [C] CRT: %s | [V] VSync: %s",
+                     fps, avg_frame_ms, avg_cpu_ms,
+                     crt_enabled ? "ON" : "OFF",
+                     vsync_enabled ? "ON" : "OFF");
+            glfwSetWindowTitle(window, title_buf);
+
+            frame_count = 0;
+            cpu_time_accum = 0.0;
+            last_fps_time = now;
+        }
     }
 
     glDeleteProgram(shader_prog);
