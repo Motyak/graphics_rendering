@@ -18,6 +18,7 @@ main \
 main_ffmpeg \
 main_glfw \
 main_shader \
+main_postprocess \
 
 OBJS := $(SRCS:%=obj/%.obj)
 DEPS := $(SRCS:%=.deps/%.d)
@@ -54,6 +55,9 @@ bin/main_glfw.exe: obj/main_glfw.obj $$(libs)
 	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
 
 bin/main_shader.exe: obj/main_shader.obj $$(libs)
+	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
+
+bin/main_postprocess.exe: obj/main_postprocess.obj $$(libs)
 	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
 
 -include $(DEPS)
