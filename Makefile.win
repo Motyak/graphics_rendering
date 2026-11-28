@@ -17,6 +17,7 @@ SRCS := \
 main \
 main_ffmpeg \
 main_glfw \
+main_shader \
 
 OBJS := $(SRCS:%=obj/%.obj)
 DEPS := $(SRCS:%=.deps/%.d)
@@ -50,6 +51,9 @@ bin/main_ffmpeg.exe: obj/main_ffmpeg.obj
 	$(CXX) -Fe:$@ $< -link -ilk:$(<D)/$(@F:.exe=.ilk) -debug -nologo
 
 bin/main_glfw.exe: obj/main_glfw.obj $$(libs)
+	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
+
+bin/main_shader.exe: obj/main_shader.obj $$(libs)
 	$(CXX) -Fe:$@ $^ -link -ilk:$(<D)/$(@F:.exe=.ilk) $(LDFLAGS) $(LDLIBS)
 
 -include $(DEPS)

@@ -1,147 +1,141 @@
-#include <glad/glad.h>  // Toujours avant GLFW
+#include <glad/glad.h>
 #include <GLFW/glfw3.h>
-#include <iostream>
 
-// Shaders GLSL minimaux (OpenGL 3.3 Core)
-constexpr const char* vertexShaderSource = R"(
-    #version 330 core
-    layout (location = 0) in vec3 aPos;
-    layout (location = 1) in vec3 aColor;
+#include <stdint.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <math.h>
 
-    out vec3 vertexColor;
+// Résolution interne fixe du backbuffer (puissance de 2, style NES/SNES)
+static const int BUFFER_W = 256;
+static const int BUFFER_H = 256;
 
-    void main() {
-        gl_Position = vec4(aPos, 1.0);
-        vertexColor = aColor;
-    }
-)";
+// Résolution initiale de la fenêtre
+static const int INIT_WIN_W = 900;
+static const int INIT_WIN_H = 900;
 
-constexpr const char* fragmentShaderSource = R"(
-    #version 330 core
-    in vec3 vertexColor;
-    out vec4 FragColor;
-
-    void main() {
-        FragColor = vec4(vertexColor, 1.0);
-    }
-)";
-
-// Callback appelé lorsque la fenêtre est redimensionnée
-void framebuffer_size_callback(GLFWwindow* /*window*/, int width, int height) {
-    glViewport(0, 0, width, height);
+// Utilitaire pour empaqueter R, G, B, A (0-255) dans un uint32_t (format RGBA little-endian)
+static inline uint32_t pack_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
+    return ((uint32_t)a << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | (uint32_t)r;
 }
 
-// Utilitaire pour vérifier les erreurs de compilation des shaders
-GLuint compile_shader(GLenum type, const char* source) {
-    GLuint shader = glCreateShader(type);
-    glShaderSource(shader, 1, &source, nullptr);
-    glCompileShader(shader);
+// Ta fonction de rendu 100% CPU sur pointeur brut
+static void render_backbuffer(uint32_t* pixels, int w, int h, float t) {
+    for (int y = 0; y < h; ++y) {
+        uint32_t* row = pixels + (y * w);
+        for (int x = 0; x < w; ++x) {
+            // Exemple : motif XOR rétro animé (classique demoscene)
+            uint8_t c = (uint8_t)((x ^ y) + (int)(t * 60.0f));
+            uint8_t r = c;
+            uint8_t g = (uint8_t)(c * 0.5f + 127.0f * sinf(t * 2.0f));
+            uint8_t b = (uint8_t)(255 - c);
 
-    int success = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-    if (!success) {
-        char infoLog[512];
-        glGetShaderInfoLog(shader, 512, nullptr, infoLog);
-        std::cerr << "Erreur compilation shader : " << infoLog << '\n';
+            row[x] = pack_rgba(r, g, b);
+        }
     }
-    return shader;
 }
 
-int main() {
-    // 1. Initialisation de GLFW
+int main(void) {
     if (!glfwInit()) {
-        std::cerr << "Échec de l'initialisation de GLFW\n";
-        return -1;
+        fprintf(stderr, "Erreur: impossible d'initialiser GLFW\n");
+        return 1;
     }
 
-    // Configuration d'un contexte OpenGL 3.3 Core
+    // Contexte OpenGL 3.3 Core (nécessaire pour glBlitFramebuffer)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#ifdef __APPLE__
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+#endif
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-    // 2. Création de la fenêtre
-    GLFWwindow* window = glfwCreateWindow(800, 600, "GLFW + GLAD + MSVC", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(INIT_WIN_W, INIT_WIN_H, "Backbuffer 256x256 -> 900x900", NULL, NULL);
     if (!window) {
-        std::cerr << "Échec de la création de la fenêtre GLFW\n";
+        fprintf(stderr, "Erreur: impossible de creer la fenetre GLFW\n");
         glfwTerminate();
-        return -1;
+        return 1;
     }
 
     glfwMakeContextCurrent(window);
-    glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
+    glfwSwapInterval(1); // V-Sync activée
 
-    // 3. Chargement des fonctions OpenGL via GLAD (toujours après glfwMakeContextCurrent)
-    if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress))) {
-        std::cerr << "Échec de l'initialisation de GLAD\n";
+    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
+        fprintf(stderr, "Erreur: impossible d'initialiser GLAD\n");
         glfwDestroyWindow(window);
         glfwTerminate();
-        return -1;
+        return 1;
     }
 
-    std::cout << "OpenGL chargé : " << glGetString(GL_VERSION) << '\n';
+    // Allocation manuelle du backbuffer sur le tas (heap)
+    size_t buffer_bytes = (size_t)(BUFFER_W * BUFFER_H) * sizeof(uint32_t);
+    uint32_t* backbuffer = (uint32_t*)malloc(buffer_bytes);
+    if (!backbuffer) {
+        fprintf(stderr, "Erreur: echec malloc backbuffer\n");
+        glfwDestroyWindow(window);
+        glfwTerminate();
+        return 1;
+    }
 
-    // 4. Compilation des shaders et création du programme
-    GLuint vertexShader = compile_shader(GL_VERTEX_SHADER, vertexShaderSource);
-    GLuint fragmentShader = compile_shader(GL_FRAGMENT_SHADER, fragmentShaderSource);
+    // 1. Création de la texture OpenGL qui recevra les pixels du CPU
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, BUFFER_W, BUFFER_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 
-    GLuint shaderProgram = glCreateProgram();
-    glAttachShader(shaderProgram, vertexShader);
-    glAttachShader(shaderProgram, fragmentShader);
-    glLinkProgram(shaderProgram);
+    // 2. Attachement de la texture à un Framebuffer (FBO) en lecture
+    GLuint read_fbo = 0;
+    glGenFramebuffers(1, &read_fbo);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
 
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
-
-    // 5. Données du triangle (Position XYZ + Couleur RGB)
-    constexpr float vertices[] = {
-        // positions         // couleurs
-         0.5f, -0.5f, 0.0f,  1.0f, 0.0f, 0.0f,  // bas droite (rouge)
-        -0.5f, -0.5f, 0.0f,  0.0f, 1.0f, 0.0f,  // bas gauche (vert)
-         0.0f,  0.5f, 0.0f,  0.0f, 0.0f, 1.0f   // haut       (bleu)
-    };
-
-    GLuint VAO = 0;
-    GLuint VBO = 0;
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-
-    glBindVertexArray(VAO);
-
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-
-    // Attribut 0 : Position (3 floats)
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), nullptr);
-    glEnableVertexAttribArray(0);
-
-    // Attribut 1 : Couleur (3 floats, décalée de 3 floats)
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
-    glEnableVertexAttribArray(1);
-
-    // 6. Boucle de rendu
+    // 3. Boucle principale
     while (!glfwWindowShouldClose(window)) {
-        // Fermeture avec la touche Échap
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-            glfwSetWindowShouldClose(window, true);
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
         }
 
-        // Nettoyage de l'écran
-        glClearColor(0.12f, 0.14f, 0.18f, 1.0f);
+        float t = (float)glfwGetTime();
+
+        // Rendu CPU dans le pointeur brut
+        render_backbuffer(backbuffer, BUFFER_W, BUFFER_H, t);
+
+        // Upload vers la texture GPU
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, BUFFER_W, BUFFER_H, GL_RGBA, GL_UNSIGNED_BYTE, backbuffer);
+
+        // Récupération de la taille actuelle de la fenêtre
+        int win_w = 0;
+        int win_h = 0;
+        glfwGetFramebufferSize(window, &win_w, &win_h);
+
+        // Nettoyage en noir (utile si la fenêtre est redimensionnée en non-carré)
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // Dessin du triangle
-        glUseProgram(shaderProgram);
-        glBindVertexArray(VAO);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        // Calcul du carré basé sur la hauteur et centré horizontalement
+        int dst_size = win_h;
+        int x0 = (win_w - dst_size) / 2;
+
+        // Copie directe avec Nearest Neighbor (et inversion Y pour origine en haut à gauche)
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo);
+        glBlitFramebuffer(0, BUFFER_H, BUFFER_W, 0,
+                          x0, 0, x0 + dst_size, dst_size,
+                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
 
-    // 7. Nettoyage
-    glDeleteVertexArrays(1, &VAO);
-    glDeleteBuffers(1, &VBO);
-    glDeleteProgram(shaderProgram);
+    // Nettoyage manuel propre
+    glDeleteFramebuffers(1, &read_fbo);
+    glDeleteTextures(1, &tex);
+    free(backbuffer);
 
     glfwDestroyWindow(window);
     glfwTerminate();
